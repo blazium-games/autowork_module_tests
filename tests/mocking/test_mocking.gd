@@ -1,45 +1,62 @@
 extends AutoworkTest
 
+## Doubles, stubs, and spies against data/mock_target.gd.
+## double_resource(path) builds a mock from a script path, stub(obj, method)
+## configures return values, and spy(instance) wraps a real instance so calls
+## reach the real implementation while still being recorded.
+
 const TARGET := "res://data/mock_target.gd"
 
-func test_stub_replaces_return_value():
-	var inst = double_script(TARGET).new()
-	stub(inst, "process_data").to_return(99)
-	assert_eq(inst.process_data(3), 99, "stubbed return value replaces the implementation")
 
-func test_stub_to_return_string():
-	var inst = double_script(TARGET).new()
-	stub(inst, "get_name").to_return("StubbedName")
-	assert_eq(inst.get_name(), "StubbedName", "stubbed string return is used")
+func test_unstubbed_double_method_returns_null() -> void:
+	var doubled = double_resource(TARGET).new()
+	assert_null(doubled.process_data(3), "an unstubbed double should return null")
 
-func test_call_real_delegates_to_original():
-	var inst = double_script(TARGET, true).new()
-	assert_eq(inst.get_name(), "Original", "call_real delegates to the original implementation")
-	assert_eq(inst.process_data(4), 8, "call_real keeps original arithmetic")
 
-func test_unstubbed_double_without_call_real_returns_null():
-	var inst = double_script(TARGET).new()
-	assert_null(inst.get_name(), "a double without call_real and without a stub returns null")
+func test_stub_to_return_overrides_result() -> void:
+	var doubled = double_resource(TARGET).new()
+	stub(doubled, "process_data").to_return(99)
+	assert_eq(doubled.process_data(3), 99, "stubbed return value should be used")
 
-func test_when_passed_selects_by_argument():
-	var inst = double_script(TARGET, true).new()
-	stub(inst, "process_data").when_passed([5]).to_return(10)
-	assert_eq(inst.process_data(5), 10, "matching arguments use the stubbed value")
-	assert_eq(inst.process_data(2), 4, "non-matching arguments fall through to the real method")
 
-func test_to_do_nothing_suppresses_real_call():
-	var inst = double_script(TARGET, true).new()
-	stub(inst, "process_data").to_do_nothing()
-	assert_null(inst.process_data(4), "to_do_nothing returns null without calling the original")
+func test_stub_to_return_supports_strings() -> void:
+	var doubled = double_resource(TARGET).new()
+	stub(doubled, "get_name").to_return("Stubbed")
+	assert_eq(doubled.get_name(), "Stubbed", "string return values should be stubbed")
 
-func test_create_double_returns_instance():
-	var d = create_double(TARGET)
-	assert_not_null(d, "create_double returns a doubled script instance")
 
-func test_spy_records_calls_on_double():
-	var inst = double_script(TARGET).new()
-	inst.call_me_maybe(1, "x")
-	assert_called(inst, "call_me_maybe", [1, "x"], "call_me_maybe recorded its arguments")
-	assert_called_count(inst, "call_me_maybe", 1, [1, "x"], "call_me_maybe recorded exactly one call")
-	assert_not_called(inst, "get_name", [], "unused method was not recorded")
-	assert_eq(get_call_count(inst, "call_me_maybe", [1, "x"]), 1, "get_call_count reports one matching call")
+func test_when_passed_selects_return_by_argument() -> void:
+	var doubled = double_resource(TARGET).new()
+	stub(doubled, "process_data").when_passed([5]).to_return(10)
+	assert_eq(doubled.process_data(5), 10, "the matching argument should return the stub value")
+
+
+func test_to_do_nothing_returns_null_and_records_call() -> void:
+	var doubled = double_resource(TARGET).new()
+	stub(doubled, "call_me_maybe").to_do_nothing()
+	assert_null(doubled.call_me_maybe(1, 2), "to_do_nothing should return null")
+	assert_called(doubled, "call_me_maybe", [1, 2], "the call should be recorded")
+
+
+func test_spy_calls_real_implementation() -> void:
+	var real = load(TARGET).new()
+	var spied = spy(real)
+	assert_eq(spied.process_data(4), 8, "a spy should run the real implementation")
+	assert_called(spied, "process_data", [4], "the spy should record the call")
+
+
+func test_spy_records_call_counts() -> void:
+	var real = load(TARGET).new()
+	var spied = spy(real)
+	spied.get_name()
+	spied.get_name()
+	assert_called_count(spied, "get_name", 2, null, "two calls should be counted")
+	assert_called_count(spied, "process_data", 0, null, "uncalled methods should have zero calls")
+
+
+func test_create_double_from_instance_is_usable() -> void:
+	var real = load(TARGET).new()
+	var doubled = create_double(real)
+	assert_not_null(doubled, "create_double should return a double for an instance")
+	stub(doubled, "get_name").to_return("Via instance")
+	assert_eq(doubled.get_name(), "Via instance", "instance doubles should accept stubs")

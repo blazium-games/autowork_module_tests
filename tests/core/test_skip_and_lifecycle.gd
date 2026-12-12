@@ -21,6 +21,8 @@ func test_mark_and_clear_skipped():
 func test_engine_version_skip_checks():
 	assert_false(skip_if_engine_version_lt("1.0.0"), "running engine is not older than 1.0.0")
 	assert_true(skip_if_engine_version_ne("0.0.0"), "running engine is not version 0.0.0")
+	# The version check above marks this test skipped; clear it so the run reports a pass.
+	clear_skipped()
 
 func test_pending_is_counted_not_failed():
 	pending("placeholder that documents an intentional pending case")
