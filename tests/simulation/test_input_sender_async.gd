@@ -37,6 +37,8 @@ func test_hold_for_releases_the_action() -> void:
 func test_action_down_and_up_toggle_pressed_state() -> void:
 	var sender := AutoworkInputSender.new()
 	sender.action_down("ui_accept")
+	# Input events are applied on a frame, so give the press a frame to land.
+	await wait_process_frames(1, "let the press apply")
 	assert_true(Input.is_action_pressed("ui_accept"), "action_down should press the action")
 	sender.action_up("ui_accept")
 	await wait_process_frames(2, "let the release apply")
