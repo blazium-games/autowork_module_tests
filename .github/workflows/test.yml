@@ -1,0 +1,100 @@
+name: Autowork Module Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      blazium_ref:
+        description: "Blazium engine git ref (branch, tag, or SHA)"
+        required: false
+        default: "feat/justamcp-platform-expansion-4.3"
+        type: string
+
+concurrency:
+  group: autowork-module-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  autowork:
+    name: Build editor and run Autowork
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout test project
+        uses: actions/checkout@v4
+
+      - name: Checkout Blazium engine
+        uses: actions/checkout@v4
+        with:
+          repository: blazium-games/blazium
+          ref: ${{ github.event.inputs.blazium_ref || 'feat/justamcp-platform-expansion-4.3' }}
+          path: blazium
+          submodules: recursive
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install SCons
+        run: python -m pip install scons zstandard
+
+      - name: Build editor with tests and Autowork
+        working-directory: blazium
+        run: python -m SCons platform=windows target=editor tests=yes accesskit=no d3d12=no module_autowork_enabled=yes -j4
+
+      - name: Export editor paths
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path "blazium/bin" -Filter "blazium.windows.editor*.exe" | Sort-Object { if ($_.Name -match 'console') { 0 } else { 1 } } | Select-Object -First 1
+          if (-not $exe) { Get-ChildItem -Path "blazium/bin" | Out-String | Write-Host; throw "Windows editor binary not found under blazium/bin" }
+          $exe = $exe.FullName
+          Write-Host "Using editor: $exe"
+          "BLAZIUM_EXE=$exe" >> $env:GITHUB_ENV
+          "TEST_PROJECT=$($env:GITHUB_WORKSPACE)" >> $env:GITHUB_ENV
+
+      - name: Smoke check editor
+        shell: pwsh
+        run: |
+          & $env:BLAZIUM_EXE --version
+          if ($LASTEXITCODE -ne 0) {
+            throw "Editor --version failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Run suite through the runner script
+        shell: pwsh
+        run: |
+          & $env:BLAZIUM_EXE --headless --path $env:TEST_PROJECT -s run_tests.gd
+          if ($LASTEXITCODE -ne 0) {
+            throw "Autowork runner failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Run suite through the native CLI with JUnit output
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path results | Out-Null
+          & $env:BLAZIUM_EXE --headless --path $env:TEST_PROJECT --aw-dir=res://tests --aw-junit=results/junit.xml
+          if ($LASTEXITCODE -ne 0) {
+            throw "Autowork CLI run failed with exit code $LASTEXITCODE"
+          }
+          if (-not (Test-Path results/junit.xml)) {
+            throw "JUnit report was not written to results/junit.xml"
+          }
+          $xml = [xml](Get-Content results/junit.xml -Raw)
+          Write-Host "JUnit tests=$($xml.testsuites.tests) failures=$($xml.testsuites.failures)"
+          if ([int]$xml.testsuites.failures -ne 0) {
+            throw "JUnit reports failing tests"
+          }
+
+      - name: Upload JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-results
+          path: results/junit.xml

@@ -8,7 +8,7 @@ class TestInnerGroupOne extends AutoworkTest:
 		assert_false(false, "Inner group one: false is false")
 
 class TestInnerGroupTwo extends AutoworkTest:
-	func before_all():
+	func _before_all():
 		pass
 
 	func test_math():
