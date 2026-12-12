@@ -45,6 +45,13 @@ func test_property_assertions() -> void:
 	autofree(emitter)
 	assert_property(emitter, "level", 0, 5)
 	assert_exports(emitter, "exported_level", TYPE_INT)
+
+
+func test_accessor_assertions() -> void:
+	# assert_property leaves the value set, so accessors get a fresh object whose
+	# default is still in place.
+	var emitter := Emitter.new()
+	autofree(emitter)
 	assert_accessors(emitter, "level", 0, 9)
 
 

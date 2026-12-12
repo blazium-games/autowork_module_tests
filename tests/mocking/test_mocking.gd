@@ -1,11 +1,18 @@
 extends AutoworkTest
 
 ## Doubles, stubs, and spies against data/mock_target.gd.
-## double_resource(path) builds a mock from a script path, stub(obj, method)
-## configures return values, and spy(instance) wraps a real instance so calls
-## reach the real implementation while still being recorded.
+## double_resource(path) builds a mock script, stub(obj, method) configures
+## return values, and spy(thing) wraps the real implementation while recording
+## calls. spy() and create_double() hand back a script, so the helper below
+## instantiates it when needed.
 
 const TARGET := "res://data/mock_target.gd"
+
+
+func _as_instance(value):
+	if value is Script:
+		return value.new()
+	return value
 
 
 func test_unstubbed_double_method_returns_null() -> void:
@@ -40,14 +47,14 @@ func test_to_do_nothing_returns_null_and_records_call() -> void:
 
 func test_spy_calls_real_implementation() -> void:
 	var real = load(TARGET).new()
-	var spied = spy(real)
+	var spied = _as_instance(spy(real))
 	assert_eq(spied.process_data(4), 8, "a spy should run the real implementation")
 	assert_called(spied, "process_data", [4], "the spy should record the call")
 
 
 func test_spy_records_call_counts() -> void:
 	var real = load(TARGET).new()
-	var spied = spy(real)
+	var spied = _as_instance(spy(real))
 	spied.get_name()
 	spied.get_name()
 	assert_called_count(spied, "get_name", 2, null, "two calls should be counted")
@@ -56,7 +63,7 @@ func test_spy_records_call_counts() -> void:
 
 func test_create_double_from_instance_is_usable() -> void:
 	var real = load(TARGET).new()
-	var doubled = create_double(real)
+	var doubled = _as_instance(create_double(real))
 	assert_not_null(doubled, "create_double should return a double for an instance")
 	stub(doubled, "get_name").to_return("Via instance")
 	assert_eq(doubled.get_name(), "Via instance", "instance doubles should accept stubs")

@@ -19,9 +19,12 @@ func test_mark_and_clear_skipped():
 	assert_false(is_skipped(), "clear_skipped resets the skipped flag")
 
 func test_engine_version_skip_checks():
-	assert_false(skip_if_engine_version_lt("1.0.0"), "running engine is not older than 1.0.0")
+	# Any running engine is at least 0.0.0 and older than 999.0.0, so these hold
+	# regardless of the version under test.
+	assert_false(skip_if_engine_version_lt("0.0.0"), "running engine is not older than 0.0.0")
+	assert_true(skip_if_engine_version_lt("999.0.0"), "running engine is older than 999.0.0")
 	assert_true(skip_if_engine_version_ne("0.0.0"), "running engine is not version 0.0.0")
-	# The version check above marks this test skipped; clear it so the run reports a pass.
+	# The checks above mark this test skipped; clear it so the run reports a pass.
 	clear_skipped()
 
 func test_pending_is_counted_not_failed():
